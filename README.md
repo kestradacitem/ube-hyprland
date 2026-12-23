@@ -22,6 +22,22 @@ Built on top of [**end-4/dots-hyprland**](https://github.com/end-4/dots-hyprland
 
 ---
 
+## 📸 Screenshots
+
+**The terminal** — kitty on the ube palette, running on the G14 itself:
+
+![terminal](images/terminal.png)
+
+**The login greeter** — note the purple password border:
+
+![login greeter](images/greeter.png)
+
+**`kb-audio-deck`** — the live ALSA control deck used to find the clean loudness levers by ear:
+
+![audio deck](images/audio-deck.png)
+
+---
+
 ## 🎨 The palette
 
 Inspired by Viber's dark theme — pure black with a single purple accent.
