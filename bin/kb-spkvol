@@ -1,0 +1,37 @@
+#!/bin/sh
+# Speaker LOUDNESS control. Moves all 5 playback-volume dials TOGETHER (proportionally),
+# so loudness changes while the gain staging stays balanced and clean. The digital PipeWire
+# lever stays locked at 150% (the quality sweet spot) and is NOT touched here.
+# Volume = all 5 playback dials moved TOGETHER (proportionally), per kb's choice:
+#   Master=24 (0-87) | Speaker=13 (0-87) | PCM=33 (0-255) | AMP1=6, AMP2=12 (0-448)
+# Moved via amixer ONLY. PipeWire is never touched here (no wpctl, no lock) so the gain
+# staging stays balanced and clean — matching the deck test kb confirmed as good.
+CARD=1
+SAVE="$HOME/.config/kb-spkvol.level"
+STEP=5
+DIALS="24:87 13:87 33:255 6:448 12:448"
+
+getp() { p=$(cat "$SAVE" 2>/dev/null); [ -z "$p" ] && p=90; echo "$p"; }
+apply() {
+  p=$1
+  [ "$p" -gt 100 ] && p=100
+  [ "$p" -lt 0 ] && p=0
+  for d in $DIALS; do
+    nid=${d%:*}; max=${d#*:}
+    v=$(( p * max / 100 ))
+    amixer -c$CARD cset numid=$nid "$v" >/dev/null 2>&1
+  done
+  echo "$p" > "$SAVE"
+  # (no notification — the system volume OSD already reflects the change)
+}
+p=$(getp)
+case "$1" in
+  up)      apply $(( p + STEP )) ;;
+  down)    apply $(( p - STEP )) ;;
+  set)     apply "$2" ;;
+  get)     echo "$p" ;;
+  getpct)  echo "$p" ;;
+  setpct)  apply "$2" ;;
+  restore) apply "$p" ;;
+  *)       echo "usage: kb-spkvol up|down|set <0-100>|get|restore" ;;
+esac

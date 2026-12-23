@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+# kb audio-deck: a live control for EVERY writable dial on the analog card (raw numid level),
+# plus the digital PipeWire lever, plus a LINK that moves all playback-VOLUME dials together.
+# Drag/toggle, play audio, find which valve gives clean loudness. Nothing here is permanent.
+import gi, subprocess, re
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gtk, GLib
+
+CARD = "1"
+# names that count as "overall loudness" volume dials (linkable)
+VOL_NAMES = ("Master Playback Volume", "Speaker Playback Volume", "PCM Playback Volume",
+             "AMP1 Speaker Playback Volume", "AMP2 Speaker Playback Volume")
+
+def sh(a): return subprocess.run(a, capture_output=True, text=True).stdout
+
+def controls():
+    out = sh(["amixer","-c",CARD,"contents"])
+    res = []
+    for b in re.split(r"(?=^numid=)", out, flags=re.M):
+        if not b.startswith("numid="): continue
+        nid = re.search(r"numid=(\d+)", b); nm = re.search(r"name='([^']+)'", b)
+        ty = re.search(r"type=(\w+)", b); ac = re.search(r"access=(\S+)", b)
+        if not (nid and nm and ty): continue
+        d = {"id":nid.group(1), "name":nm.group(1), "type":ty.group(1),
+             "access":(ac.group(1) if ac else ""), "index": ",index=" in b}
+        mm = re.search(r"min=(-?\d+),max=(-?\d+)", b)
+        if mm: d["min"]=int(mm.group(1)); d["max"]=int(mm.group(2))
+        v = re.search(r":\s*values=(.+)", b); d["val"] = v.group(1).strip() if v else ""
+        res.append(d)
+    return res
+
+def cget_items(nid):
+    return re.findall(r"Item #\d+ '([^']*)'", sh(["amixer","-c",CARD,"cget",f"numid={nid}"]))
+def cset(nid, v): subprocess.run(["amixer","-c",CARD,"cset",f"numid={nid}",str(v)], capture_output=True)
+def db_of(nid):
+    m = re.search(r"\[(-?[0-9.]+)dB\]", sh(["amixer","-c",CARD,"cget",f"numid={nid}"])); return f"{m.group(1)} dB" if m else ""
+def first_int(s):
+    m = re.search(r"-?\d+", s); return int(m.group(0)) if m else 0
+
+def pw_pct():
+    m = re.search(r"([0-9.]+)", sh(["wpctl","get-volume","@DEFAULT_SINK@"])); return float(m.group(1))*100 if m else 100.0
+def pw_set(p): subprocess.run(["wpctl","set-volume","@DEFAULT_SINK@",f"{p/100.0:.2f}"],capture_output=True)
+
+def writable(d): return len(d["access"])>1 and d["access"][1]=="w"
+
+class Deck(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="kb.audio.deck")
+        self.linked=True; self.syncing=False; self.vol=[]
+    def do_activate(self):
+        w = Gtk.ApplicationWindow(application=self)
+        w.set_title("kb audio deck — all valves"); w.set_default_size(800, 900)
+        css=Gtk.CssProvider()
+        css.load_from_data(b"scale trough{min-height:12px;} scale slider{min-width:22px;min-height:22px;background:#5345ae;border-radius:11px;} window{background:#141414;} label,checkbutton{color:#ededed;}")
+        Gtk.StyleContext.add_provider_for_display(w.get_display(), css, 800)
+        scw=Gtk.ScrolledWindow(); w.set_child(scw)
+        root=Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+        root.set_margin_top(12); root.set_margin_bottom(12); root.set_margin_start(14); root.set_margin_end(14)
+        scw.set_child(root)
+        hdr=Gtk.Label(xalign=0)
+        hdr.set_markup("<b>Keep DIGITAL at 150. Lower a dial (or linked set), play audio: which stays CLEAN as it quiets?</b>")
+        hdr.set_wrap(True); root.append(hdr)
+        self.linkchk=Gtk.CheckButton(label="🔗 Link all playback-VOLUME dials (Master · Speaker · PCM · AMP1 · AMP2)")
+        self.linkchk.set_active(True)
+        self.linkchk.connect("toggled", lambda c: setattr(self,"linked",c.get_active()))
+        root.append(self.linkchk)
+
+        def slider(title, lo, hi, cur, setfn, dbfn, note, linkable):
+            box=Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+            top=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            nm=Gtk.Label(xalign=0); nm.set_markup(f"<b>{GLib.markup_escape_text(title)}</b>"); nm.set_hexpand(True)
+            vl=Gtk.Label(xalign=1); top.append(nm); top.append(vl); box.append(top)
+            if note:
+                s=Gtk.Label(xalign=0); s.set_markup(f"<small>range {lo}–{hi} · {GLib.markup_escape_text(note)}</small>"); box.append(s)
+            sc=Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, lo, hi, 1)
+            sc.set_hexpand(True); sc.set_draw_value(False); sc.set_value(cur)
+            def cb(sl):
+                v=sl.get_value(); setfn(v)
+                pct=int(round((v-lo)/(hi-lo)*100)) if hi>lo else 0
+                vl.set_text(f"{int(v)}  ({pct}%)  {dbfn()}".strip())
+                if linkable and self.linked and not self.syncing:
+                    self.syncing=True; frac=(v-lo)/(hi-lo) if hi>lo else 0
+                    for o in self.vol:
+                        if o["sc"] is not sl: o["sc"].set_value(o["lo"]+frac*(o["hi"]-o["lo"]))
+                    self.syncing=False
+            sc.connect("value-changed", cb); cb(sc); box.append(sc); root.append(box)
+            if linkable: self.vol.append({"sc":sc,"lo":lo,"hi":hi})
+        def toggle(title, cur, setfn, note):
+            b=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            c=Gtk.CheckButton(label=title); c.set_active(cur); c.connect("toggled", lambda x: setfn(x.get_active())); b.append(c)
+            if note:
+                s=Gtk.Label(xalign=0); s.set_markup(f"<small>{GLib.markup_escape_text(note)}</small>"); b.append(s)
+            root.append(b)
+        def dropdown(title, items, cur, setfn):
+            b=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            l=Gtk.Label(xalign=0); l.set_markup(f"{GLib.markup_escape_text(title)}"); l.set_hexpand(True); b.append(l)
+            dd=Gtk.DropDown.new_from_strings(items); dd.set_selected(cur)
+            dd.connect("notify::selected", lambda d,_: setfn(d.get_selected())); b.append(dd)
+            root.append(b)
+
+        slider("DIGITAL — PipeWire (quality lever)",0,150,pw_pct(),pw_set,lambda:"","software; sweet spot = 150",False)
+        sep=Gtk.Label(xalign=0); sep.set_markup("<i>— hardware valves (card 1, raw numid) —</i>"); root.append(sep)
+
+        notes={"Master Playback Volume":"codec MASTER — what system volume drives",
+               "Speaker Playback Volume":"codec speaker gain","PCM Playback Volume":"codec digital",
+               "AMP1 Speaker Playback Volume":"Cirrus AMP1 gain · 0 dB=400",
+               "AMP2 Speaker Playback Volume":"Cirrus AMP2 gain · 0 dB=400",
+               "AMP1 Posture Number":"amp posture profile","AMP2 Posture Number":"amp posture profile"}
+        cs=controls()
+        order=lambda d: (0 if "Volume" in d["name"] and "Mic" not in d["name"] else 1 if d["type"]=="BOOLEAN" else 2, d["name"])
+        for d in sorted(cs, key=order):
+            if not writable(d): continue
+            note=notes.get(d["name"],"")
+            if d["type"]=="INTEGER" and "max" in d and d["max"]>1:
+                lo,hi=d["min"],d["max"]; cur=first_int(d["val"])
+                nid=d["id"]
+                slider(d["name"], lo, hi, cur, (lambda n: (lambda v: cset(n,int(v))))(nid),
+                       (lambda n: (lambda: db_of(n)))(nid), note, d["name"] in VOL_NAMES)
+            elif d["type"]=="BOOLEAN":
+                cur=d["val"].split(",")[0].strip()=="on"
+                toggle(d["name"], cur, (lambda n: (lambda on: cset(n,"on" if on else "off")))(d["id"]), note)
+            elif d["type"]=="ENUMERATED":
+                items=cget_items(d["id"])
+                if items:
+                    dropdown(d["name"], items, first_int(d["val"]), (lambda n: (lambda i: cset(n,int(i))))(d["id"]))
+
+        row=Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        t=Gtk.Button(label="▶ Play 6s test")
+        t.connect("clicked", lambda b: subprocess.Popen(["sh","-c","for i in 1 2 3 4 5 6; do pw-play /usr/share/sounds/alsa/Front_Center.wav 2>/dev/null; done"]))
+        row.append(t); root.append(row)
+        w.present()
+
+Deck().run(None)

@@ -1,0 +1,14 @@
+[Unit]
+Description=Restore kb speaker loudness (5 linked ALSA dials) after audio is up
+After=wireplumber.service pipewire.service
+PartOf=wireplumber.service
+Wants=wireplumber.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/bin/sleep 2
+ExecStart=/home/kb/.local/bin/kb-spkvol restore
+
+[Install]
+WantedBy=wireplumber.service
