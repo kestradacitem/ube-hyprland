@@ -24,6 +24,10 @@ Built on top of [**end-4/dots-hyprland**](https://github.com/end-4/dots-hyprland
 
 ## 📸 Screenshots
 
+**The M1 / M2 volume keys** — one key moves all five ALSA playback dials together, so loudness changes without the smart-amp DSP muddying the signal (purple OSD, naturally):
+
+![volume keys demo](images/volume-keys.gif)
+
 **The terminal** — kitty on the ube palette, running on the G14 itself:
 
 ![terminal](images/terminal.png)
