@@ -149,6 +149,21 @@ Item {
                             }
                         }
                     }
+                    // caffeine / keep-awake toggle (lit = idle & sleep inhibited)
+                    RippleButton {
+                        id: caffeine
+                        implicitWidth: 40; implicitHeight: 40
+                        buttonRadius: Appearance.rounding.small
+                        colBackground: Idle.inhibit ? Appearance.colors.colPrimary : Appearance.colors.colLayer1
+                        colBackgroundHover: Idle.inhibit ? Appearance.colors.colPrimaryHover : Appearance.colors.colLayer1Hover
+                        onClicked: Idle.toggleInhibit()
+                        contentItem: MaterialSymbol {
+                            anchors.centerIn: parent
+                            text: "coffee"; iconSize: 20; fill: 1
+                            horizontalAlignment: Text.AlignHCenter
+                            color: Idle.inhibit ? Appearance.colors.colOnPrimary : Appearance.colors.colOnLayer1
+                        }
+                    }
                 }
 
                 // ============ QUICK LAUNCH ============
