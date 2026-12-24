@@ -92,6 +92,39 @@ Item {
             text: `${cleanedTitle}${activePlayer?.trackArtist ? ' • ' + activePlayer.trackArtist : ''}`
         }
 
+        // Small inline transport controls: prev | play/pause | next
+        RowLayout {
+            Layout.alignment: Qt.AlignVCenter
+            spacing: 1
+            opacity: root.activePlayer ? 1 : 0.4   // dim when there's nothing to control
+
+            Repeater {
+                model: ["previous", "toggle", "next"]
+                delegate: MaterialSymbol {
+                    id: ctl
+                    required property int index
+                    required property var modelData
+                    fill: 1
+                    iconSize: Appearance.font.pixelSize.large
+                    text: modelData === "toggle" ? (root.activePlayer?.isPlaying ? "pause" : "play_arrow")
+                        : modelData === "previous" ? "skip_previous" : "skip_next"
+                    color: ctlArea.containsMouse ? Appearance.colors.colOnLayer1 : Appearance.colors.colSubtext
+
+                    MouseArea {
+                        id: ctlArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (ctl.modelData === "previous") root.activePlayer?.previous();
+                            else if (ctl.modelData === "toggle") root.activePlayer?.togglePlaying();
+                            else root.activePlayer?.next();
+                        }
+                    }
+                }
+            }
+        }
+
     }
 
 }

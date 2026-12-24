@@ -2,15 +2,27 @@
 
 These are files from [end-4/dots-hyprland](https://github.com/end-4/dots-hyprland)
 with small modifications for this theme. Copy them over the matching paths in a
-working end-4 install:
+working end-4 install (`~/.config/quickshell/ii/` unless noted).
 
 | file | goes to | change |
 |------|---------|--------|
-| `BarContent.qml` | `~/.config/quickshell/ii/modules/ii/bar/BarContent.qml` | brightness/volume scroll-hints hidden; top-bar scroll drives the speaker loudness (`kb-spkvol`); purple control button |
-| `LeftSidebarButton.qml` | `~/.config/quickshell/ii/modules/ii/bar/LeftSidebarButton.qml` | Arch logo top-left opens a dropdown: **About my System** (GNOME About panel), **Task Manager** (Resources), **Lock Screen**. Click-outside dismisses |
-| `Media.qml` | `~/.config/quickshell/ii/modules/ii/bar/Media.qml` | publishes the now-playing button item to `GlobalStates`, so its popup can anchor under it |
-| `MediaControls.qml` | `~/.config/quickshell/ii/modules/ii/mediaControls/MediaControls.qml` | media popup opens centred **under the bar's Media button** (via `mapToGlobal`), not pinned to screen centre; the "no player" placeholder is centred too |
-| `GlobalStates.qml` | `~/.config/quickshell/ii/GlobalStates.qml` | adds `mediaButtonItem` — a handle to the bar's Media button for popup anchoring |
+| `BarContent.qml` | `modules/ii/bar/BarContent.qml` | brightness/volume scroll-hints hidden; top-bar scroll drives the speaker loudness (`kb-spkvol`); purple control button; **persistent mic on/off icon** by the wifi/bluetooth cluster |
+| `ClockWidget.qml` | `modules/ii/bar/ClockWidget.qml` | full date format (`HH:MM · Weekday · DD Month · YYYY`); **click opens the calendar + agenda dropdown** instead of a hover popup |
+| `ClockDropdown.qml` | `modules/ii/bar/ClockDropdown.qml` | **new** — two-pane dropdown: left monthly calendar (today/busy/free), right agenda for the next 21 days with Teams/Zoom **Join** or **map** buttons. Auto-fetches on open via `bin/kb-agenda-fetch` |
+| `BatteryIndicator.qml` | `modules/ii/bar/BatteryIndicator.qml` | battery pill shows `NN%` (with sign) plus **time remaining** beside it |
+| `Resource.qml` | `modules/ii/bar/Resource.qml` | RAM/Swap/CPU numbers carry a `%` sign |
+| `Resources.qml` | `modules/ii/bar/Resources.qml` | **right-click** shows the resources popup (hover disabled via `tooltips.clickToShow`) |
+| `StyledPopup.qml` | `modules/ii/bar/StyledPopup.qml` | adds `manualShow` + a `HyprlandFocusGrab` so bar popups open on **right-click** and dismiss on click-outside |
+| `SysTrayMenu.qml` | `modules/ii/bar/SysTrayMenu.qml` | solid `m3surfaceContainer` card (matches the native popups) |
+| `LeftSidebarButton.qml` | `modules/ii/bar/LeftSidebarButton.qml` | Arch logo dropdown (**About my System**, **Task Manager**, **Lock Screen**), click-outside dismiss; solid `m3surfaceContainer` card |
+| `Media.qml` | `modules/ii/bar/Media.qml` | publishes the now-playing button to `GlobalStates`; **inline prev / play-pause / next** transport icons |
+| `MediaControls.qml` | `modules/ii/mediaControls/MediaControls.qml` | media popup opens centred **under the bar's Media button**; "no player" placeholder centred too |
+| `GlobalStates.qml` | `GlobalStates.qml` | adds `mediaButtonItem` — a handle to the bar's Media button for popup anchoring |
+| `Appearance.qml` | `modules/common/Appearance.qml` | wider bar centre modules (`barCenterSideModuleWidth` 450→500) so the full clock + util buttons + battery fit without overlap |
+
+The calendar dropdown reads a **private** published-iCal URL from
+`~/.config/kb-calendar/outlook.ics.url` (never committed). `bin/kb-agenda-fetch`
+writes `~/.cache/quickshell/kb-agenda/events.json`, which the dropdown renders.
 
 Also edit `~/.config/hypr/hyprland/keybinds.lua` so the volume keys call the
 loudness control instead of PipeWire:
@@ -19,3 +31,7 @@ loudness control instead of PipeWire:
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("$HOME/.local/bin/kb-spkvol up"),   { locked = true, repeating = true })
 hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("$HOME/.local/bin/kb-spkvol down"), { locked = true, repeating = true })
 ```
+
+`kb-spkvol`: a single **tap = ±1%**, **holding = ±5%**; it moves the PipeWire sink
+volume (which drives the codec Master/Speaker/PCM and the OSD) together with the
+Cirrus **AMP1/AMP2** gains.

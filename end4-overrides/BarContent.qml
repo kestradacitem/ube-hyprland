@@ -266,19 +266,6 @@ Item { // Bar content region
                             color: rightSidebarButton.colText
                         }
                     }
-                    Revealer {
-                        reveal: Audio.source?.audio?.muted ?? false
-                        Layout.fillHeight: true
-                        Layout.rightMargin: reveal ? indicatorsRowLayout.realSpacing : 0
-                        Behavior on Layout.rightMargin {
-                            animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                        }
-                        MaterialSymbol {
-                            text: "mic_off"
-                            iconSize: Appearance.font.pixelSize.larger
-                            color: rightSidebarButton.colText
-                        }
-                    }
                     HyprlandXkbIndicator {
                         Layout.alignment: Qt.AlignVCenter
                         Layout.rightMargin: indicatorsRowLayout.realSpacing
@@ -296,6 +283,14 @@ Item { // Bar content region
                         NotificationUnreadCount {
                             id: notificationUnreadCount
                         }
+                    }
+                    // Persistent mic on/off indicator, placed by the wifi/bluetooth cluster.
+                    MaterialSymbol {
+                        Layout.alignment: Qt.AlignVCenter
+                        Layout.rightMargin: indicatorsRowLayout.realSpacing
+                        text: (Audio.source?.audio?.muted ?? false) ? "mic_off" : "mic"
+                        iconSize: Appearance.font.pixelSize.larger
+                        color: rightSidebarButton.colText
                     }
                     MaterialSymbol {
                         text: Network.materialSymbol

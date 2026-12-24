@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""kb-agenda-fetch — fetch the user's published Outlook iCal and write a neutral
+agenda JSON for the Quickshell clock dropdown.
+
+- Source URL: ~/.config/kb-calendar/outlook.ics.url  (SECRET token — never logged)
+- Output:     ~/.cache/kb-agenda/events.json
+
+Output schema:
+  {
+    "updated":  "<ISO local time of this fetch>",
+    "ok":       true/false,
+    "error":    "<msg if not ok>",
+    "days":     10,
+    "tz":       "Asia/Manila",
+    "month":    {"year":2026,"month":12,"today":24,
+                 "busy_days":[3,5,...],      # days this month that have >=1 event
+                 "first_weekday":0},         # weekday of the 1st (Mon=0)
+    "events": [
+      {"day":"2026-12-24","start":"09:00","end":"10:00","start_iso":"...",
+       "allDay":false,"title":"...",
+       "online":true,"platform":"Teams","url":"https://...",
+       "onsite":false,"location":"Room B","address":"...","mapUrl":"..."}
+    ]
+  }
+
+Run standalone (prints the JSON path) or from the widget on each dropdown open.
+"""
+import json, os, re, sys, calendar as _cal
+from datetime import datetime, timedelta, date, time
+from pathlib import Path
+
+CFG = Path.home() / ".config/kb-calendar/outlook.ics.url"
+# Written where the Quickshell clock dropdown reads it (Directories.cache == ~/.cache/quickshell).
+OUT = Path.home() / ".cache/quickshell/kb-agenda/events.json"
+DAYS = 21   # ~3 weeks, so meetings just after a holiday lull (e.g. early January) still show
+TZNAME = "Asia/Manila"
+
+try:
+    from zoneinfo import ZoneInfo
+    LOCAL = ZoneInfo(TZNAME)
+except Exception:
+    LOCAL = None
+
+URL_RE = re.compile(r"https?://[^\s<>\"'\]]+", re.I)
+PLATFORMS = [
+    ("Teams",  re.compile(r"teams\.microsoft\.com|teams\.live\.com", re.I)),
+    ("Zoom",   re.compile(r"zoom\.us/j/|zoom\.us/my/|\bzoom\.us\b", re.I)),
+    ("Meet",   re.compile(r"meet\.google\.com", re.I)),
+    ("Webex",  re.compile(r"webex\.com", re.I)),
+    ("Skype",  re.compile(r"join\.skype\.com", re.I)),
+]
+
+
+def _err(msg):
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps({"ok": False, "error": msg,
+                               "updated": datetime.now().isoformat(timespec="seconds")}))
+    print("kb-agenda-fetch: %s" % msg, file=sys.stderr)
+    return 1
+
+
+def _as_local(dt):
+    """datetime/date -> aware local datetime (date -> midnight local)."""
+    if isinstance(dt, datetime):
+        if dt.tzinfo is None:
+            return dt.replace(tzinfo=LOCAL) if LOCAL else dt
+        return dt.astimezone(LOCAL) if LOCAL else dt
+    # plain date (all-day)
+    d = datetime.combine(dt, time(0, 0))
+    return d.replace(tzinfo=LOCAL) if LOCAL else d
+
+
+def _platform_and_url(*texts):
+    for t in texts:
+        if not t:
+            continue
+        for url in URL_RE.findall(str(t)):
+            for name, rx in PLATFORMS:
+                if rx.search(url):
+                    return name, url.rstrip(".,);")
+    return None, None
+
+
+def _is_physical(loc):
+    """A LOCATION string that is a real place (not an online-meeting label/URL)."""
+    if not loc:
+        return False
+    low = loc.strip().lower()
+    if not low:
+        return False
+    if URL_RE.search(loc):
+        return False
+    if any(w in low for w in ("teams meeting", "microsoft teams", "zoom meeting",
+                              "google meet", "skype", "webex", "online", "virtual")):
+        return False
+    return True
+
+
+def main():
+    if not CFG.exists():
+        return _err("no ICS url configured at %s" % CFG)
+    url = CFG.read_text().strip().splitlines()[0].strip()
+    if not url.lower().startswith("http"):
+        return _err("ICS url malformed")
+    try:
+        import requests
+        data = requests.get(url, timeout=25).content
+    except Exception as e:
+        return _err("fetch failed: %s" % e.__class__.__name__)
+    try:
+        import icalendar, recurring_ical_events
+        cal = icalendar.Calendar.from_ical(data)
+    except Exception as e:
+        return _err("parse failed: %s" % e.__class__.__name__)
+
+    today = date.today()
+    agenda_end = today + timedelta(days=DAYS)
+    m_first = today.replace(day=1)
+    m_last = today.replace(day=_cal.monthrange(today.year, today.month)[1])
+
+    try:
+        q = recurring_ical_events.of(cal)
+        agenda_evs = q.between(today, agenda_end)
+        month_evs = q.between(m_first, m_last + timedelta(days=1))
+    except Exception as e:
+        return _err("expand failed: %s" % e.__class__.__name__)
+
+    def _cancelled(e):
+        st = str(e.get("STATUS", "") or "").upper()
+        if st == "CANCELLED":
+            return True
+        t = str(e.get("SUMMARY", "") or "").strip().lower()
+        return t.startswith("canceled:") or t.startswith("cancelled:")
+
+    # busy days this month
+    busy = set()
+    for e in month_evs:
+        if _cancelled(e):
+            continue
+        try:
+            d = _as_local(e.get("DTSTART").dt)
+            if d.year == today.year and d.month == today.month:
+                busy.add(d.day)
+        except Exception:
+            continue
+
+    events = []
+    for e in agenda_evs:
+        if _cancelled(e):
+            continue
+        try:
+            ds = e.get("DTSTART").dt
+            de = e.get("DTEND").dt if e.get("DTEND") else None
+            allday = isinstance(ds, date) and not isinstance(ds, datetime)
+            lds = _as_local(ds)
+            lde = _as_local(de) if de else None
+            title = str(e.get("SUMMARY", "") or "(no title)").strip()
+            loc = str(e.get("LOCATION", "") or "").strip()
+            desc = str(e.get("DESCRIPTION", "") or "")
+            teams = e.get("X-MICROSOFT-SKYPETEAMSMEETINGURL")
+            plat, jurl = _platform_and_url(teams, loc, desc)
+            onsite = _is_physical(loc)
+            ev = {
+                "day": lds.date().isoformat(),
+                "start_iso": lds.isoformat(timespec="minutes"),
+                "start": "" if allday else lds.strftime("%H:%M"),
+                "end": lde.strftime("%H:%M") if (lde and not allday) else "",
+                "allDay": bool(allday),
+                "title": title,
+                "online": bool(jurl),
+                "platform": plat or "",
+                "url": jurl or "",
+                "onsite": bool(onsite and not jurl),
+                "location": loc,
+                "address": loc if (onsite and not jurl) else "",
+                "mapUrl": ("https://www.google.com/maps/search/?api=1&query=" +
+                           re.sub(r"\s+", "+", loc)) if (onsite and not jurl) else "",
+            }
+            events.append(ev)
+        except Exception:
+            continue
+
+    events.sort(key=lambda x: (x["day"], x["allDay"] is False, x["start_iso"]))
+
+    out = {
+        "ok": True,
+        "updated": datetime.now().isoformat(timespec="seconds"),
+        "days": DAYS,
+        "tz": TZNAME,
+        "month": {
+            "year": today.year, "month": today.month, "today": today.day,
+            "busy_days": sorted(busy),
+            "first_weekday": date(today.year, today.month, 1).weekday(),  # Mon=0
+            "days_in_month": _cal.monthrange(today.year, today.month)[1],
+        },
+        "events": events,
+    }
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    tmp = OUT.with_suffix(".tmp")
+    tmp.write_text(json.dumps(out, ensure_ascii=False))
+    tmp.replace(OUT)
+    print(str(OUT))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

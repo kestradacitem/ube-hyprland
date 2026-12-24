@@ -160,12 +160,12 @@
         ],
         "showBackground": true,
         "tooltips": {
-            "clickToShow": false
+            "clickToShow": true
         },
         "topLeftIcon": "arch",
         "utilButtons": {
             "showColorPicker": false,
-            "showDarkModeToggle": true,
+            "showDarkModeToggle": false,
             "showKeyboardToggle": true,
             "showMicToggle": false,
             "showPerformanceProfileToggle": false,

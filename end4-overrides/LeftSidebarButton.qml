@@ -88,7 +88,7 @@ RippleButton {
                 readonly property real padding: 6
                 implicitWidth: Math.max(240, menuColumn.implicitWidth + padding * 2)
                 implicitHeight: menuColumn.implicitHeight + padding * 2
-                color: Appearance.colors.colLayer0
+                color: Appearance.m3colors.m3surfaceContainer  // match native bar popups
                 radius: Appearance.rounding.windowRounding
                 border.width: 1
                 border.color: Appearance.colors.colLayer0Border
