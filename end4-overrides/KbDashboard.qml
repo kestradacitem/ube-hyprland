@@ -149,9 +149,11 @@ Item {
                             }
                         }
                     }
-                    // caffeine / keep-awake toggle (lit = idle & sleep inhibited)
+                    // caffeine / keep-awake toggle (lit = idle & sleep inhibited) — far right
                     RippleButton {
                         id: caffeine
+                        Layout.alignment: Qt.AlignRight
+                        Layout.leftMargin: 14
                         implicitWidth: 40; implicitHeight: 40
                         buttonRadius: Appearance.rounding.small
                         colBackground: Idle.inhibit ? Appearance.colors.colPrimary : Appearance.colors.colLayer1
