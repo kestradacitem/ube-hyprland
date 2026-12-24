@@ -67,8 +67,19 @@ Item {
             root.containers = rows;
         }}
     }
+    // screen-recording state (drives the red Record tile)
+    property bool recording: false
+    Process {
+        id: recProc
+        command: ["kb-screenrec","status"]
+        stdout: StdioCollector { id: recOut; onStreamFinished: root.recording = (recOut.text.trim() === "recording") }
+    }
+    Timer { id: recPoll; interval: 800; repeat: true     // quick catch-up right after toggling
+        property int n: 0
+        onRunningChanged: if (running) n = 0
+        onTriggered: { recProc.running = true; if (++n >= 5) stop(); } }
     Timer { interval: 5000; running: true; repeat: true; triggeredOnStart: true
-        onTriggered: { uptimeProc.running = true; diskProc.running = true; dockProc.running = true; } }
+        onTriggered: { uptimeProc.running = true; diskProc.running = true; dockProc.running = true; recProc.running = true; } }
 
     implicitWidth: parent ? parent.width : 460
 
@@ -130,30 +141,44 @@ Item {
                             { icon: "bedtime",            act: "suspend" },
                         ]
                         delegate: RippleButton {
+                            id: pbtn
                             required property var modelData
+                            property bool armed: false   // first click arms ("OK?"), second click fires
                             implicitWidth: 40; implicitHeight: 40
                             buttonRadius: Appearance.rounding.small
-                            colBackground: Appearance.colors.colPrimary
-                            colBackgroundHover: Appearance.colors.colPrimaryHover
+                            colBackground: armed ? "#c41e2a" : Appearance.colors.colPrimary
+                            colBackgroundHover: armed ? "#d93a45" : Appearance.colors.colPrimaryHover
+                            Timer { id: disarm; interval: 2500; onTriggered: pbtn.armed = false }
                             onClicked: {
+                                if (!pbtn.armed) { pbtn.armed = true; disarm.restart(); return; }
+                                pbtn.armed = false;
                                 if (modelData.act === "poweroff") Session.poweroff();
                                 else if (modelData.act === "reboot") Session.reboot();
                                 else if (modelData.act === "logout") Session.logout();
                                 else if (modelData.act === "suspend") Session.suspend();
                             }
-                            contentItem: MaterialSymbol {
-                                anchors.centerIn: parent
-                                text: modelData.icon; iconSize: 20; fill: 1
-                                horizontalAlignment: Text.AlignHCenter
-                                color: Appearance.colors.colOnPrimary
+                            contentItem: Item {
+                                anchors.fill: parent
+                                MaterialSymbol {
+                                    anchors.centerIn: parent
+                                    visible: !pbtn.armed
+                                    text: pbtn.modelData.icon; iconSize: 20; fill: 1
+                                    horizontalAlignment: Text.AlignHCenter
+                                    color: Appearance.colors.colOnPrimary
+                                }
+                                StyledText {
+                                    anchors.centerIn: parent
+                                    visible: pbtn.armed
+                                    text: "OK?"; font.pixelSize: Appearance.font.pixelSize.smaller
+                                    font.weight: Font.DemiBold
+                                    color: "#ffffff"
+                                }
                             }
                         }
                     }
-                    // caffeine / keep-awake toggle (lit = idle & sleep inhibited) — far right
+                    // caffeine / keep-awake toggle (lit = idle & sleep inhibited)
                     RippleButton {
                         id: caffeine
-                        Layout.alignment: Qt.AlignRight
-                        Layout.leftMargin: 14
                         implicitWidth: 40; implicitHeight: 40
                         buttonRadius: Appearance.rounding.small
                         colBackground: Idle.inhibit ? Appearance.colors.colPrimary : Appearance.colors.colLayer1
@@ -178,27 +203,30 @@ Item {
                             { icon: "chat",                   cmd: "viber" },
                             { icon: "graphic_eq",             cmd: "spotify" },
                             { icon: "search",                 glob: "overviewWorkspacesToggle" },
-                            { icon: "desktop_windows",        cmd: "nwg-displays" },
+                            { icon: "desktop_windows",        cmd: "remmina" },
                             { icon: "photo_camera",           glob: "regionScreenshot" },
                             { icon: "settings",               cmd: "qs -p ~/.config/quickshell/ii/settings.qml" },
-                            { icon: "radio_button_checked",   glob: "regionRecord" },
+                            { icon: "radio_button_checked",   rec: true },
                         ]
                         delegate: RippleButton {
+                            id: ql
                             required property var modelData
+                            readonly property bool recOn: (modelData.rec ?? false) && root.recording
                             Layout.fillWidth: true
                             implicitHeight: 44
                             buttonRadius: Appearance.rounding.small
-                            colBackground: Appearance.colors.colPrimary
-                            colBackgroundHover: Appearance.colors.colPrimaryHover
+                            colBackground: recOn ? "#c41e2a" : Appearance.colors.colPrimary
+                            colBackgroundHover: recOn ? "#d93a45" : Appearance.colors.colPrimaryHover
                             onClicked: {
-                                if (modelData.glob) root.glob(modelData.glob);
+                                if (modelData.rec) { root.run("kb-screenrec toggle"); recPoll.restart(); }
+                                else if (modelData.glob) root.glob(modelData.glob);
                                 else root.run(modelData.cmd);
                             }
                             contentItem: MaterialSymbol {
                                 anchors.centerIn: parent
-                                text: modelData.icon; iconSize: 21; fill: 1
+                                text: ql.modelData.icon; iconSize: 21; fill: 1
                                 horizontalAlignment: Text.AlignHCenter
-                                color: Appearance.colors.colOnPrimary
+                                color: ql.recOn ? "#ffffff" : Appearance.colors.colOnPrimary
                             }
                         }
                     }
@@ -357,21 +385,33 @@ Item {
                             Layout.fillWidth: true
                             spacing: 8
                             readonly property bool up: modelData.state === "running"
-                            MaterialSymbol { text: "deployed_code"; iconSize: 18; fill: 1
-                                color: up ? Appearance.colors.colPrimary : Appearance.colors.colSubtext }
-                            ColumnLayout {
-                                spacing: 0; Layout.fillWidth: true
-                                StyledText {
-                                    text: modelData.name
-                                    font.pixelSize: Appearance.font.pixelSize.normal
-                                    color: Appearance.colors.colOnLayer0
-                                    elide: Text.ElideRight; Layout.fillWidth: true
-                                }
-                                StyledText {
-                                    text: modelData.status
-                                    font.pixelSize: Appearance.font.pixelSize.smaller
-                                    color: up ? Appearance.colors.colPrimary : Appearance.colors.colSubtext
-                                    elide: Text.ElideRight; Layout.fillWidth: true
+                            // click the icon/name to open the container's web UI (starts it if stopped)
+                            MouseArea {
+                                Layout.fillWidth: true
+                                implicitHeight: openRow.implicitHeight
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: { root.run("kb-container-open '" + modelData.name + "'"); dockProc.running = true; }
+                                RowLayout {
+                                    id: openRow
+                                    anchors.fill: parent
+                                    spacing: 8
+                                    MaterialSymbol { text: "deployed_code"; iconSize: 18; fill: 1
+                                        color: up ? Appearance.colors.colPrimary : Appearance.colors.colSubtext }
+                                    ColumnLayout {
+                                        spacing: 0; Layout.fillWidth: true
+                                        StyledText {
+                                            text: modelData.name
+                                            font.pixelSize: Appearance.font.pixelSize.normal
+                                            color: Appearance.colors.colOnLayer0
+                                            elide: Text.ElideRight; Layout.fillWidth: true
+                                        }
+                                        StyledText {
+                                            text: modelData.status
+                                            font.pixelSize: Appearance.font.pixelSize.smaller
+                                            color: up ? Appearance.colors.colPrimary : Appearance.colors.colSubtext
+                                            elide: Text.ElideRight; Layout.fillWidth: true
+                                        }
+                                    }
                                 }
                             }
                             // start/stop

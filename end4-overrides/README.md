@@ -19,7 +19,7 @@ working end-4 install (`~/.config/quickshell/ii/` unless noted).
 | `MediaControls.qml` | `modules/ii/mediaControls/MediaControls.qml` | media popup opens centred **under the bar's Media button**; "no player" placeholder centred too |
 | `GlobalStates.qml` | `GlobalStates.qml` | adds `mediaButtonItem` — a handle to the bar's Media button for popup anchoring |
 | `Appearance.qml` | `modules/common/Appearance.qml` | wider bar centre modules (`barCenterSideModuleWidth` 450→500) so the full clock + util buttons + battery fit without overlap |
-| `KbDashboard.qml` | `modules/ii/sidebarRight/KbDashboard.qml` | **new** — oxblood-style control center: header (user + uptime + power/reboot/logout/suspend), 8-tile quick-launch grid, wifi/bluetooth/DND/volume/mic toggles, XDG places, CPU/RAM/disk bars, Docker containers (start·stop·restart), notifications. All live Material-You (ube) tokens |
+| `KbDashboard.qml` | `modules/ii/sidebarRight/KbDashboard.qml` | **new** — oxblood-style control center: header (user + uptime + power/reboot/logout/suspend + caffeine), 8-tile quick-launch grid, wifi/bluetooth/DND/volume/mic toggles, XDG places, CPU/RAM/disk bars, Docker containers (start·stop·restart + **click to open web UI**), notifications. All live Material-You (ube) tokens. Power buttons **confirm "OK?" on first click**; the Record tile toggles `bin/kb-screenrec` and **turns red while recording**; the remote-desktop tile launches Remmina. Container web-UI open needs `kb-container-open` (from the oxblood `kb-dotfiles`). |
 | `SidebarRight.qml` | `modules/ii/sidebarRight/SidebarRight.qml` | right sidebar (SUPER+N) loads `KbDashboard` in place of the stock `SidebarRightContent` |
 
 The calendar dropdown reads a **private** published-iCal URL from

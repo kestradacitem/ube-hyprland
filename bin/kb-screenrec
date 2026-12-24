@@ -1,0 +1,25 @@
+#!/bin/bash
+# kb-screenrec toggle|status — screen recording for the dashboard Record tile.
+# Mirrors the oxblood dashboard: wf-recorder -> ~/Videos/Screencasts/Recording <date>.mp4,
+# a pidfile tracks the live recording so the tile can show red while recording.
+PID="${XDG_RUNTIME_DIR:-/tmp}/kb-recorder.pid"
+DIR="$HOME/Videos/Screencasts"
+alive() { [ -f "$PID" ] && kill -0 "$(cat "$PID" 2>/dev/null)" 2>/dev/null; }
+
+case "${1:-status}" in
+  status)
+    if alive; then echo recording; exit 0; else echo idle; exit 1; fi ;;
+  toggle)
+    if alive; then
+      kill -2 "$(cat "$PID")" 2>/dev/null   # SIGINT = wf-recorder finalizes/saves the file
+      rm -f "$PID"
+      notify-send --app-name=Screen "Screen recording saved" "$DIR"
+    else
+      mkdir -p "$DIR"
+      f="$DIR/Recording $(date '+%Y-%m-%d %H-%M-%S').mp4"
+      nohup wf-recorder -f "$f" >/dev/null 2>&1 &
+      echo $! > "$PID"   # $! is wf-recorder's own pid (nohup keeps it alive after we exit)
+      notify-send --app-name=Screen "Recording…" "$DIR"
+    fi ;;
+  *) echo "usage: kb-screenrec toggle|status" >&2; exit 2 ;;
+esac
