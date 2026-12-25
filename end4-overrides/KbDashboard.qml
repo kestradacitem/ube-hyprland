@@ -120,7 +120,7 @@ Item {
                         }
                     }
                     ColumnLayout {
-                        spacing: 0; Layout.fillWidth: true
+                        spacing: 0
                         StyledText {
                             text: SystemInfo.username || "user"
                             font.pixelSize: Appearance.font.pixelSize.larger
@@ -133,6 +133,7 @@ Item {
                             color: Appearance.colors.colSubtext
                         }
                     }
+                    Item { Layout.fillWidth: true }   // spacer: push the 5 icons flush to the right edge
                     Repeater {
                         model: [
                             { icon: "power_settings_new", act: "poweroff" },
