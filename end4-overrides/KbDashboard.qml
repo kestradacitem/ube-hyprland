@@ -305,19 +305,22 @@ Item {
                                 { icon: "music_note",  label: "Music",     dir: "Music" },
                                 { icon: "home",        label: "Home",      dir: "" },
                             ]
-                            delegate: RowLayout {
+                            delegate: MouseArea {
                                 required property var modelData
                                 Layout.fillWidth: true
-                                spacing: 8
-                                MaterialSymbol { text: modelData.icon; iconSize: 20; fill: 1; color: Appearance.colors.colPrimary }
-                                StyledText {
-                                    text: modelData.label; Layout.fillWidth: true
-                                    font.pixelSize: Appearance.font.pixelSize.normal
-                                    color: Appearance.colors.colOnLayer1
-                                }
-                                MouseArea {
-                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.openDir(modelData.dir)
+                                implicitHeight: placeRow.implicitHeight
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.openDir(modelData.dir)
+                                RowLayout {
+                                    id: placeRow
+                                    anchors.fill: parent
+                                    spacing: 8
+                                    MaterialSymbol { text: modelData.icon; iconSize: 20; fill: 1; color: Appearance.colors.colPrimary }
+                                    StyledText {
+                                        text: modelData.label; Layout.fillWidth: true
+                                        font.pixelSize: Appearance.font.pixelSize.normal
+                                        color: Appearance.colors.colOnLayer1
+                                    }
                                 }
                             }
                         }
