@@ -37,3 +37,27 @@ hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("$HOME/.local/bin/kb-spkvol down
 `kb-spkvol`: a single **tap = ±1%**, **holding = ±5%**; it moves the PipeWire sink
 volume (which drives the codec Master/Speaker/PCM and the OSD) together with the
 Cirrus **AMP1/AMP2** gains.
+
+## Folder icons — Tela-circle-ube (#C7BFFF)
+
+Nautilus folders are recolored to the live ube accent (`#C7BFFF`, the bar pill
+colour) so they match the rest of the theme. The theme itself is a ~100 MB
+generated copy and is **not** committed; regenerate it from Tela-circle-purple:
+
+```bash
+cd ~/.local/share/icons
+cp -a Tela-circle-purple Tela-circle-ube
+# recolor only the folder/places glyphs (purple #7e57c2 -> accent #c7bfff)
+find Tela-circle-ube -type f -path '*/places/*.svg' -exec grep -l 7e57c2 {} + \
+  | while read -r f; do sed -i 's/7e57c2/c7bfff/gi' "$f"; done
+sed -i 's/^Name=.*/Name=Tela circle ube/' Tela-circle-ube/index.theme
+gtk-update-icon-cache -f -t Tela-circle-ube
+
+# activate
+gsettings set org.gnome.desktop.interface icon-theme 'Tela-circle-ube'
+sed -i 's/^gtk-icon-theme-name=.*/gtk-icon-theme-name=Tela-circle-ube/' \
+  ~/.config/gtk-3.0/settings.ini ~/.config/gtk-4.0/settings.ini
+nautilus -q
+```
+
+Revert: `gsettings set org.gnome.desktop.interface icon-theme 'Tela-circle-purple'`.
